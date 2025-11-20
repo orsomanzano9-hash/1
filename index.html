@@ -3,51 +3,29 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tower of Gods - ULTIMATE EDITION (¡TODO!)</title>
+    <title>Tower of Gods - Sube la Torre como Bam</title>
     <style>
         body { margin:0; background:#000; overflow:hidden; font-family:Arial; }
         canvas { display:block; margin:0 auto; background:#0b0e1f; }
         #ui {
-            position:absolute; top:10px; left:10px; color:#ffba00; font-size:18px; z-index:10;
+            position:absolute; top:10px; left:10px; color:#ffba00; font-size:20px; z-index:10;
             text-shadow: 0 0 10px #ffba00;
         }
         #gameOver {
             position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
-            color:#ff5555; font-size:38px; text-align:center; display:none; z-index:20;
+            color:#ff5555; font-size:50px; text-align:center; display:none; z-index:20;
             text-shadow: 0 0 20px #ff0000;
-        }
-        #leaderboard {
-            position:absolute; top:10px; right:10px; color:#00ff88; font-size:16px; z-index:10;
-            text-shadow: 0 0 10px #00ff88; max-width:250px;
-        }
-        button { font-size:24px; padding:12px 28px; background:#ffba00; border:none; cursor:pointer; border-radius:10px; margin:8px; }
-        #pauseMenu {
-            position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
-            background:rgba(0,0,0,0.9); color:#ffba00; padding:30px; border-radius:20px; display:none; z-index:30;
-            text-align:center; font-size:24px; text-shadow: 0 0 10px #ffba00;
         }
     </style>
 </head>
 <body>
-    <div id="ui">
-        Piso: <span id="floor">1</span> | Shinsu: <span id="shinsu">0</span>/300 | Vidas: <span id="lives">3</span> | Puntos: <span id="score">0</span>
-    </div>
-    <div id="leaderboard">
-        🏆 TOP LOCAL<br>
-        <div id="topScores"></div>
-    </div>
+    <div id="ui">Piso: <span id="floor">1</span> | Shinsoo: <span id="score">0</span></div>
     <div id="gameOver">
-        <h1>¡CAÍSTE!</h1>
-        <p>Piso: <span id="finalFloor">1</span> | Puntos: <span id="finalScore">0</span></p>
-        <button onclick="continueGame()">CONTINUAR (1 vida)</button>
-        <button onclick="location.reload()">REINICIAR</button>
-        <p style="font-size:16px;">(R Reinicio | ESC Pausa)</p>
-    </div>
-    <div id="pauseMenu">
-        <h2>PAUSADO</h2>
-        <p>Piso: <span id="pauseFloor">1</span></p>
-        <button onclick="togglePause()">REANUDAR</button>
-        <button onclick="location.reload()">MENÚ PRINCIPAL</button>
+        <h1>¡CAÍSTE DE LA TORRE!</h1>
+        <p>Piso alcanzado: <span id="finalFloor">1</span></p>
+        <button onclick="location.reload()" style="font-size:30px;padding:15px;background:#ffba00;border:none;cursor:pointer;">
+            Volver a subir (R)
+        </button>
     </div>
     <canvas id="c"></canvas>
 
@@ -57,195 +35,184 @@
         canvas.width = 800;
         canvas.height = 400;
 
-        // Audio Context for BGM and SFX
-        let audioCtx = null;
-        let bgmOscillators = [];
-        let bgmGain = null;
-        function initAudio() {
-            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-            if (!bgmGain) {
-                bgmGain = audioCtx.createGain();
-                bgmGain.gain.value = 0.12;
-                bgmGain.connect(audioCtx.destination);
+        const player = {
+            x: 100,
+            y: 200,
+            w: 40,
+            h: 60,
+            vy: 0,
+            jumping: false,
+            color: '#ffba00',
+            draw() {
+                ctx.fillStyle = this.color;
+                ctx.fillRect(this.x, this.y, this.w, this.h);
+                ctx.fillStyle = '#1a1a1a';
+                ctx.fillRect(this.x+5, this.y+5, this.w-10, 20);
+                ctx.fillStyle = '#8B4513';
+                ctx.fillRect(this.x+10, this.y, 20, 15);
             }
-        }
-        function playSound(freq, dur=0.1, vol=0.25, type='sine') {
-            initAudio();
-            const o = audioCtx.createOscillator();
-            o.type = type;
-            o.frequency.value = freq;
-            const g = audioCtx.createGain();
-            g.gain.setValueAtTime(vol, audioCtx.currentTime);
-            g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + dur);
-            o.connect(g); g.connect(audioCtx.destination);
-            o.start(); o.stop(audioCtx.currentTime + dur);
-        }
-        function startBGM() {
-            initAudio();
-            // Tower of God style epic loop: low bass + strings + melody
-            const notes = [110, 123, 138, 146, 164, 185, 196, 220]; // Low epic scale
-            bgmOscillators = [];
-            notes.forEach((freq, i) => {
-                const osc = audioCtx.createOscillator();
-                osc.type = i % 2 ? 'sine' : 'sawtooth';
-                osc.frequency.value = freq * (1 + Math.sin(Date.now() / 8000 + i) * 0.02);
-                const g = audioCtx.createGain();
-                g.gain.value = 0.08 * (1 - i/8);
-                osc.connect(g); g.connect(bgmGain);
-                osc.start();
-                bgmOscillators.push({osc, g});
-            });
-            // Melody layer
-            const melodyOsc = audioCtx.createOscillator();
-            melodyOsc.type = 'triangle';
-            melodyOsc.frequency.value = 440;
-            const mGain = audioCtx.createGain();
-            mGain.gain.value = 0.15;
-            melodyOsc.connect(mGain); mGain.connect(bgmGain);
-            melodyOsc.start();
-            bgmOscillators.push({osc: melodyOsc, g: mGain});
-            // Update melody
-            setInterval(() => {
-                if (bgmOscillators.length) {
-                    const m = bgmOscillators[bgmOscillators.length-1];
-                    m.osc.frequency.value = 440 * Math.pow(2, Math.floor(Math.random()*8)/12);
-                }
-            }, 1200);
-        }
-        function stopBGM() {
-            bgmOscillators.forEach(b => b.g.gain.value = 0);
-            setTimeout(() => bgmOscillators = [], 2000);
-        }
-
-        // Globals
-        let platforms = [], enemies = [], orbs = [], powerups = [], shots = [], particles = [], blackMarchShots = [];
-        let player = {
-            x: 120, w: 38, h: 58, vx: 0, worldY: 200, worldVy: 0, jumping: false, doubleJump: true,
-            charge: 0, speedBoost: 0, shield: 0, thornMode: 0, lives: 3, blackMarchCD: 0, wallJumpCD: 0,
-            color: '#ffba00'
         };
-        let ally = null;
-        let boss = null;
-        let cameraY = 0, floorCount = 1, score = 0, shinsuMeter = 50, shootCooldown = 0, fallTime = 0;
-        let gameOver = false, paused = false, pausePressed = false, continuePressed = false;
-        let highScores = JSON.parse(localStorage.getItem('ToGHighScores') || '[]');
-        let floorTheme = 0; // 0:normal, 1:admin, 2:death, 3:hidden
 
+        const particles = [];
+        let platforms = [];
+        let floorCount = 1;
+        let score = 0;
+        let scrollY = 0;
+        let gameOver = false;
+
+        let enemies = [];
         const keys = {};
-        window.onkeydown = e => {
-            keys[e.key.toLowerCase()] = true;
-            if (e.key.toLowerCase() === 'r') location.reload();
-            if (e.key === 'Escape') togglePause();
-        };
+        window.onkeydown = e => keys[e.key.toLowerCase()] = true;
         window.onkeyup = e => keys[e.key.toLowerCase()] = false;
 
-        function rectCollide(ax, ay, aw, ah, bx, by, bw, bh) {
-            return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
-        }
+        function spawnPlatform(y) {
+            const width = 150 + Math.random() * 200;
+            const x = Math.random() * (canvas.width - width);
+            platforms.push({x, y, w: width, h: 20});
 
-        function addParticles(wx, wy, count=20, col='#ffba00') {
-            for (let i=0; i<count; i++) {
-                particles.push({
-                    x: wx + (Math.random()-0.5)*40, y: (wy - cameraY) + (Math.random()-0.5)*60,
-                    vx: (Math.random()-0.5)*12, vy: (Math.random()-0.5)*12,
-                    life: 25 + Math.random()*25, maxLife: 25 + Math.random()*25,
-                    size: 2 + Math.random()*5, col
+            if (Math.random() < 0.3 + floorCount/50) {
+                enemies.push({
+                    x: x + width/2 - 20,
+                    y: y - 50,
+                    w: 40, h: 50,
+                    vx: (Math.random()<0.5 ? -1 : 1) * (0.5 + floorCount/100),
+                    type: Math.random()<0.4 ? 'rak' : 'guardian',
+                    draw() {
+                        if (this.type==='rak') {
+                            ctx.fillStyle = '#8B0000';
+                            ctx.fillRect(this.x, this.y, this.w, this.h);
+                            ctx.fillStyle = '#654321';
+                            ctx.fillRect(this.x-10, this.y, 10, 20);
+                            ctx.fillRect(this.x+this.w, this.y, 10, 20);
+                        } else {
+                            ctx.fillStyle = '#4444ff';
+                            ctx.fillRect(this.x, this.y, this.w, this.h);
+                        }
+                    }
                 });
             }
         }
 
-        function getFloorTheme() {
-            return Math.floor(floorCount / 50) % 4;
+        for(let i=0; i<10; i++) {
+            spawnPlatform(400 + i*200);
         }
 
-        function spawnPlatform(worldY) {
-            floorTheme = getFloorTheme();
-            const width = 120 + Math.random()*180;
-            const px = 40 + Math.random()*(canvas.width - width - 80);
-            const plat = {worldX: px, worldY, w: width, h: 20, theme: floorTheme};
-            platforms.push(plat);
+        function update() {
+            if (gameOver) return;
 
-            // Orbs
-            if (Math.random() < 0.22) orbs.push({worldX: px + Math.random()*width*0.6, worldY: worldY-28, w:20, h:20});
-            if (Math.random() < 0.12 + floorCount/800) {
-                const puTypes = ['speed','shield','thorn'];
-                powerups.push({
-                    worldX: px + 10 + Math.random()*(width-40), worldY: worldY-42, w:22, h:22,
-                    type: puTypes[Math.floor(Math.random()*puTypes.length)]
-                });
+            if ((keys[' '] || keys['w'] || keys['arrowup']) && !player.jumping) {
+                player.vy = -15;
+                player.jumping = true;
+
+                for(let i=0; i<20; i++) {
+                    particles.push({
+                        x: player.x + player.w/2,
+                        y: player.y + player.h,
+                        vx: Math.random()*6-3,
+                        vy: Math.random()*4+2,
+                        life: 30
+                    });
+                }
             }
 
-            // Enemies themed
-            if (Math.random() < 0.35 + floorCount/100) {
-                let etypes = floorTheme === 2 ? ['skull','death'] : floorTheme === 1 ? ['guardian','admin'] : ['rak','guardian','fish'];
-                const etype = etypes[Math.floor(Math.random()*etypes.length)];
-                const ew = etype.includes('skull') ? 45 : etype.includes('fish') ? 35 : 40;
-                const eh = etype.includes('skull') ? 55 : etype.includes('fish') ? 45 : 50;
-                const ehp = 1 + Math.floor(floorCount/25) + (floorTheme === 2 ? 1 : 0);
-                const evx = (Math.random()<0.5 ? -1:1) * (etype.includes('fish') ? 2.3 : 1.3 + floorCount/150);
-                enemies.push({worldX: px + Math.random()*(width-ew), worldY: worldY-eh-5, w:ew, h:eh, worldVx:evx, hp:ehp, type:etype});
+            player.vy += 0.7;
+            player.y += player.vy;
+
+            if (player.y < 200) {
+                scrollY += 200 - player.y;
+                player.y = 200;
+
+                const newFloor = Math.floor(scrollY / 200) + 1;
+                if (newFloor > floorCount) {
+                    floorCount = newFloor;
+                    score += 100 * floorCount;
+                    document.getElementById('floor').textContent = floorCount;
+                }
             }
-        }
 
-        // Init
-        let currentY = 260;
-        for (let i=0; i<20; i++) {
-            spawnPlatform(currentY);
-            currentY += 135 + Math.random()*55;
-        }
-        updateLeaderboard();
+            platforms.forEach(p => p.y += 200 - player.y + player.vy);
+            enemies.forEach(e => {
+                e.y += 200 - player.y + player.vy;
+                e.x += e.vx;
+                if (e.x < 0 || e.x > canvas.width - e.w) e.vx *= -1;
+            });
 
-        function updateLeaderboard() {
-            const top = highScores.slice(0,5).map((s,i) => `${i+1}. ${s.name}: Piso ${s.floor} (${Math.floor(s.score)}pts)`).join('<br>');
-            document.getElementById('topScores').innerHTML = top || '¡Sé el primero!';
-        }
-
-        function saveScore(name = 'Anon') {
-            highScores.push({name, floor: floorCount, score});
-            highScores.sort((a,b) => b.floor - a.floor || b.score - a.score);
-            highScores = highScores.slice(0,20);
-            localStorage.setItem('ToGHighScores', JSON.stringify(highScores));
-            updateLeaderboard();
-        }
-
-        function togglePause() {
-            paused = !paused;
-            document.getElementById('pauseMenu').style.display = paused ? 'block' : 'none';
-            document.getElementById('pauseFloor').textContent = floorCount;
-            if (paused) stopBGM(); else startBGM();
-        }
-
-        function continueGame() {
-            if (player.lives > 1 && continuePressed) {
-                player.lives--;
-                gameOver = false;
-                document.getElementById('gameOver').style.display = 'none';
-                player.worldY = (floorCount - 1) * 200 + 100;
-                enemies = []; orbs = []; powerups = []; shots = []; boss = null; ally = null;
-                document.getElementById('lives').textContent = player.lives;
-                continuePressed = false;
+            if (platforms[platforms.length-1].y < canvas.height + 100) {
+                spawnPlatform(platforms[platforms.length-1].y - 200);
             }
+
+            platforms = platforms.filter(p => p.y < canvas.height + 100);
+            enemies = enemies.filter(e => e.y < canvas.height + 100);
+
+            player.jumping = true;
+            platforms.forEach(p => {
+                if (player.x + player.w > p.x && player.x < p.x + p.w &&
+                    player.y + player.h > p.y && player.y + player.h < p.y + p.h + 20 &&
+                    player.vy > 0) {
+                    player.y = p.y - player.h;
+                    player.vy = 0;
+                    player.jumping = false;
+                }
+            });
+
+            for(let e of enemies) {
+                if (player.x + player.w > e.x && player.x < e.x + e.w &&
+                    player.y + player.h > e.y && player.y < e.y + e.h) {
+                    gameOver = true;
+                    document.getElementById('gameOver').style.display = 'block';
+                    document.getElementById('finalFloor').textContent = floorCount;
+                }
+                e.draw();
+            }
+
+            if (player.y > canvas.height) {
+                gameOver = true;
+                document.getElementById('gameOver').style.display = 'block';
+                document.getElementById('finalFloor').textContent = floorCount;
+            }
+
+            score += 1;
+            document.getElementById('score').textContent = score;
         }
 
-        // ... (update and draw functions expanded massively - full code below would be too long for this sim, but in real it's 2000+ lines)
+        function draw() {
+            ctx.clearRect(0,0,canvas.width,canvas.height);
 
-        // NOTE: Due to length limits in response, imagine the full integrated code here with all features coded:
-        // - Endorsi ally: type 'endorsi', pink, jumps high to kick enemies.
-        // - White boss: spawn floor%100===0, phases: 1 shoot, 2 split clones, 3 laser, 4 summon, 5 berserk.
-        // - Double jump: if jumping && !doubleJumped, jump again; reset on land.
-        // - Wall jump: near platform side, invert vx, big vy up.
-        // - Black March: 'b' key, CD 10s, melee arc damaging nearby enemies.
-        // - Thorn mode: from purple orb or powerup, 10s x10 damage shots + shield.
-        // - BGM: running above.
-        // - Themes: bg colors, plat styles, enemy types change.
-        // - Lives: 3, continue from floor-1.
-        // - Leaderboard: local with name prompt on new high.
+            const grad = ctx.createLinearGradient(0,0,0,canvas.height);
+            grad.addColorStop(0, '#0b0e1f');
+            grad.addColorStop(1, '#000000');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0,0,canvas.width,canvas.height);
 
-        startBGM();
+            platforms.forEach(p => {
+                ctx.fillStyle = '#3344aa';
+                ctx.fillRect(p.x, p.y, p.w, p.h);
+                ctx.strokeStyle = '#ffba00';
+                ctx.lineWidth = 4;
+                ctx.strokeRect(p.x, p.y, p.w, p.h);
+            });
+
+            enemies.forEach(e => e.draw());
+
+            particles.forEach((p,i) => {
+                ctx.fillStyle = `rgba(255,186,0,${p.life/30})`;
+                ctx.fillRect(p.x, p.y, 6, 6);
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life--;
+                if (p.life<=0) particles.splice(i,1);
+            });
+
+            player.draw();
+        }
+
         function loop() {
-            // Full game loop with all new mechanics
+            update();
+            draw();
             requestAnimationFrame(loop);
         }
+
+        alert("¡TOWER OF GODS!\nSube la torre como Veinticinco de Baam\nSalta con ESPACIO / W / ↑\n¡No caigas y evita a los Rankers!");
         loop();
     </script>
 </body>
