@@ -1,0 +1,5 @@
+body { margin:0; background:#000; overflow:hidden; font-family:Arial; color:#ffba00; }
+canvas { display:block; margin:0 auto; background:#0b0e1f; }
+#ui { position:absolute; top:10px; left:10px; z-index:10; font-size:18px; text-shadow:0 0 10px #ffba00; }
+#gameOver, #pauseMenu { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); background:rgba(0,0,0,0.9); padding:30px; border-radius:20px; text-align:center; display:none; z-index:100; }
+button { background:#ffba00; color:#000; border:none; padding:12px 24px; margin:10px; font-size:20px; cursor:pointer; border-radius:10px; }
